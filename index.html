@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Smart Pothole Detection & Monitoring Dashboard</title>
+    
+    <!-- Google Fonts - Outfit for UI, JetBrains Mono for metrics/logs -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons (CDN) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Leaflet.js Map (CDN) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <style>
+        /* Modern CSS Variables & Resets */
+        :root {
+            --bg-color: #0b0f19;
+            --surface-color: rgba(17, 24, 39, 0.65);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --accent-primary: #00f0ff;
+            --accent-primary-glow: rgba(0, 240, 255, 0.3);
+            --accent-secondary: #3b82f6;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --status-ok: #10b981;
+            --status-warn: #f59e0b;
+            --status-danger: #ef4444;
+            --font-ui: 'Outfit', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            scrollbar-width: thin;
+            scrollbar-color: var(--card-border) transparent;
+        }
+
+        body {
+            font-family: var(--font-ui);
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(0, 240, 255, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(59, 130, 246, 0.05) 0%, transparent 40%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar styles for chrome/safari */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--card-border);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-secondary);
+        }
+
+        /* Glassmorphism Card Container */
+        .glass-card {
+            background: var(--surface-color);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%);
+            pointer-events: none;
+        }
+
+        .glass-card:hover {
+            border-color: rgba(0, 240, 255, 0.2);
+            box-shadow: 0 8px 32px 0 rgba(0, 240, 255, 0.05);
+            transform: translateY(-2px);
+        }
+
+        /* Header Layout */
+        header {
+            padding: 1.5rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--card-border);
+            background: rgba(11, 15, 25, 0.8);
+            backdrop-filter: blur(12px);
+            z-index: 10;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo-container {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: radial-gradient(circle, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 15px var(--accent-primary-glow);
+            animation: pulse-glow 3s infinite alternate;
+        }
+
+        .logo-container i {
+            color: #0b0f19;
+            stroke-width: 2.5px;
+        }
+
+        .title-area h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #ffffff, #93c5fd, var(--accent-primary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .title-area p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.1rem;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .clock-container {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-family: var(--font-mono);
+            font-size: 1.1rem;
+            color: var(--accent-primary);
+            background: rgba(0, 240, 255, 0.05);
+            padding: 0.4rem 0.8rem;
+            border-radius: 8px;
+            border: 1px solid rgba(0, 240, 255, 0.15);
+            text-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+        }
+
+        /* Dashboard Main Layout */
+        main {
+            flex: 1;
+            padding: 1.5rem;
+            max-width: 1600px;
+            width: 100%;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 320px 1fr 380px;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 1200px) {
+            main {
+                grid-template-columns: 1fr 1fr;
+            }
+            .sidebar-right {
+                grid-column: span 2;
+            }
+        }
+
+        @media (max-width: 800px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+            .sidebar-right, header {
+                flex-direction: column;
+                gap: 1rem;
+                text-align: center;
+            }
+            header {
+                align-items: stretch;
+            }
+            .header-left {
+                flex-direction: column;
+                text-align: center;
+            }
+            .header-right {
+                justify-content: center;
+            }
+        }
+
+        .sidebar-left, .main-content, .sidebar-right {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* Sidebar Panels */
+        .panel-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 1rem 1.2rem;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .panel-title i {
+            color: var(--accent-primary);
+        }
+
+        /* Connection Config Panel */
+        .config-body {
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .form-group label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+        }
+
+        .form-group .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .form-group .input-wrapper i {
+            position: absolute;
+            left: 0.8rem;
+            color: var(--text-muted);
+            width: 16px;
+            height: 16px;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 0.6rem 0.8rem 0.6rem 2.2rem;
+            color: var(--text-main);
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            transition: all 0.2s ease;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.15);
+        }
+
+        .connect-btn {
+            background: linear-gradient(135deg, var(--accent-secondary) 0%, #1d4ed8 100%);
+            border: none;
+            color: white;
+            padding: 0.7rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+        }
+
+        .connect-btn:hover {
+            opacity: 0.95;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(59, 130, 246, 0.35);
+        }
+
+        .connect-btn.connected {
+            background: linear-gradient(135deg, var(--status-danger) 0%, #b91c1c 100%);
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
+        }
+
+        /* Demo Switch */
+        .demo-toggle-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 0.5rem;
+            border-top: 1px solid var(--card-border);
+            font-size: 0.85rem;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.1);
+            transition: .4s;
+            border-radius: 22px;
+            border: 1px solid var(--card-border);
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 14px;
+            width: 14px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: rgba(0, 240, 255, 0.2);
+            border-color: var(--accent-primary);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(22px);
+            background-color: var(--accent-primary);
+            box-shadow: 0 0 8px var(--accent-primary);
+        }
+
+        /* Status indicators details */
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            width: fit-content;
+        }
+
+        .status-badge.disconnected {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--status-danger);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+        }
+
+        .status-badge.connecting {
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--status-warn);
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .status-badge.connected {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--status-ok);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.1);
+        }
+
+        /* Connection status panel */
+        .connection-status-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            padding: 1.2rem;
+        }
+
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+
+        .status-item-left {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--text-muted);
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--status-danger);
+            transition: all 0.3s ease;
+        }
+
+        .status-indicator.active {
+            background-color: var(--status-ok);
+            box-shadow: 0 0 10px var(--status-ok);
+            animation: pulse-indicator 2s infinite;
+        }
+
+        /* Metrics grid */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1.2rem;
+        }
+
+        .metric-card {
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            min-height: 120px;
+        }
+
+        .metric-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+        }
+
+        .metric-card-header i {
+            color: var(--accent-secondary);
+        }
+
+        .metric-value-container {
+            display: flex;
+            align-items: baseline;
+            gap: 0.3rem;
+            margin-top: auto;
+        }
+
+        .metric-value {
+            font-family: var(--font-mono);
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .metric-unit {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* Custom progress/gauge bar in metrics */
+        .bar-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+            margin-top: 0.5rem;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(to right, var(--accent-secondary), var(--accent-primary));
+            border-radius: 3px;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 0 8px var(--accent-primary-glow);
+        }
+
+        /* Road Status Dynamic Colors */
+        .road-status-badge {
+            font-size: 1.1rem;
+            font-weight: 800;
+            padding: 0.3rem 0.8rem;
+            border-radius: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border: 1px solid transparent;
+            transition: all 0.3s ease;
+            width: 100%;
+            text-align: center;
+        }
+
+        .road-status-badge.status-smooth {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--status-ok);
+            border-color: rgba(16, 185, 129, 0.3);
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.05);
+        }
+
+        .road-status-badge.status-bump {
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--status-warn);
+            border-color: rgba(245, 158, 11, 0.3);
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.05);
+        }
+
+        .road-status-badge.status-pothole {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--status-danger);
+            border-color: rgba(239, 68, 68, 0.4);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.2);
+            animation: flash-danger 1s infinite alternate;
+        }
+
+        .gps-link-btn {
+            background: none;
+            border: none;
+            color: var(--accent-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-top: 0.2rem;
+            transition: all 0.2s ease;
+        }
+
+        .gps-link-btn:hover {
+            color: white;
+            text-shadow: 0 0 8px var(--accent-primary);
+        }
+
+        /* Camera Image Section */
+        .camera-panel {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .camera-viewport-container {
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            min-height: 250px;
+        }
+
+        .image-wrapper {
+            width: 100%;
+            height: 100%;
+            min-height: 200px;
+            max-height: 320px;
+            background: rgba(10, 15, 26, 0.9);
+            border-radius: 12px;
+            border: 2px solid var(--card-border);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            transition: border-color 0.3s ease;
+        }
+
+        .image-wrapper.pothole-detected {
+            border-color: var(--status-danger);
+            box-shadow: inset 0 0 20px rgba(239, 68, 68, 0.2), 0 0 25px rgba(239, 68, 68, 0.15);
+        }
+
+        .pothole-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+
+        .pothole-img.loaded {
+            opacity: 1;
+        }
+
+        .camera-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+            color: var(--text-muted);
+            text-align: center;
+            padding: 2rem;
+            position: absolute;
+            transition: opacity 0.3s ease;
+        }
+
+        .camera-placeholder i {
+            stroke-width: 1.5px;
+            color: var(--accent-secondary);
+        }
+
+        .camera-success-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(11, 15, 25, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.8rem;
+            z-index: 6;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        .camera-success-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Scanner Scanline Laser Overlay */
+        .scanline {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: var(--accent-primary);
+            box-shadow: 0 0 8px var(--accent-primary), 0 0 15px var(--accent-primary);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .scanning .scanline {
+            opacity: 1;
+            animation: scan 2s linear infinite;
+        }
+
+        .trigger-capture-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: all 0.2s ease;
+        }
+
+        .trigger-capture-btn:hover:not(:disabled) {
+            background: rgba(0, 240, 255, 0.1);
+            border-color: var(--accent-primary);
+            color: var(--accent-primary);
+        }
+
+        .trigger-capture-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Map Section */
+        .map-panel {
+            flex: 1.2;
+            display: flex;
+            flex-direction: column;
+            min-height: 280px;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            min-height: 240px;
+            flex: 1;
+            background: #0f172a;
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+        }
+
+        /* Leaflet custom dark theme override */
+        .leaflet-container {
+            background: #0b0f19 !important;
+            font-family: var(--font-ui) !important;
+        }
+
+        .leaflet-bar a {
+            background-color: var(--surface-color) !important;
+            border-bottom: 1px solid var(--card-border) !important;
+            color: var(--text-main) !important;
+        }
+
+        .leaflet-bar a:hover {
+            background-color: rgba(59, 130, 246, 0.2) !important;
+            color: var(--accent-primary) !important;
+        }
+
+        .leaflet-popup-content-wrapper {
+            background: rgba(15, 23, 42, 0.95) !important;
+            border: 1px solid var(--card-border) !important;
+            backdrop-filter: blur(8px) !important;
+            color: var(--text-main) !important;
+            border-radius: 8px !important;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(15, 23, 42, 0.95) !important;
+            border-left: 1px solid var(--card-border) !important;
+            border-bottom: 1px solid var(--card-border) !important;
+        }
+
+        /* Activity Logs Section */
+        .logs-panel {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 250px;
+        }
+
+        .logs-container {
+            padding: 1rem;
+            flex: 1;
+            overflow-y: auto;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            background: rgba(10, 15, 26, 0.6);
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+        }
+
+        .log-entry {
+            display: flex;
+            gap: 0.5rem;
+            line-height: 1.4;
+            animation: slide-in-log 0.2s ease-out;
+        }
+
+        .log-time {
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .log-tag {
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.7rem;
+            padding: 0 0.3rem;
+            border-radius: 3px;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .log-tag.info {
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--accent-secondary);
+        }
+
+        .log-tag.success {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--status-ok);
+        }
+
+        .log-tag.warning {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--status-warn);
+        }
+
+        .log-tag.error {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--status-danger);
+        }
+
+        .log-msg {
+            color: var(--text-main);
+        }
+
+        /* Footer Details */
+        footer {
+            padding: 1.5rem;
+            text-align: center;
+            border-top: 1px solid var(--card-border);
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            background: rgba(11, 15, 25, 0.9);
+            margin-top: auto;
+        }
+
+        footer span {
+            color: var(--accent-primary);
+        }
+
+        /* Keyframes Animations */
+        @keyframes pulse-glow {
+            0% {
+                box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+            }
+            100% {
+                box-shadow: 0 0 25px rgba(0, 240, 255, 0.5);
+            }
+        }
+
+        @keyframes pulse-indicator {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+            }
+            70% {
+                box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        @keyframes scan {
+            0% {
+                top: 0%;
+            }
+            50% {
+                top: 100%;
+            }
+            100% {
+                top: 0%;
+            }
+        }
+
+        @keyframes flash-danger {
+            0% {
+                border-color: rgba(239, 68, 68, 0.4);
+                box-shadow: 0 0 10px rgba(239, 68, 68, 0.1);
+            }
+            100% {
+                border-color: rgba(239, 68, 68, 0.9);
+                box-shadow: 0 0 25px rgba(239, 68, 68, 0.4);
+            }
+        }
+
+        @keyframes slide-in-log {
+            from {
+                opacity: 0;
+                transform: translateY(-5px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* NAVIGATION TABS AND LAYOUT EXTENSIONS */
+        .nav-container {
+            display: flex;
+            justify-content: center;
+            background: rgba(11, 15, 25, 0.95);
+            border-bottom: 1px solid var(--card-border);
+            padding: 0.6rem 2rem;
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 99;
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 1rem;
+            max-width: 1600px;
+            width: 100%;
+        }
+
+        .nav-tab {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+            color: var(--text-muted);
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-family: var(--font-ui);
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .nav-tab:hover {
+            color: var(--accent-primary);
+            border-color: rgba(0, 240, 255, 0.3);
+            background: rgba(0, 240, 255, 0.05);
+        }
+
+        .nav-tab.active {
+            color: #0b0f19;
+            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+            border-color: transparent;
+            box-shadow: 0 0 15px var(--accent-primary-glow);
+        }
+
+        .view-content {
+            display: none;
+        }
+
+        /* Telemetry Dashboard View Layout */
+        #dashboard-view-page {
+            display: grid;
+            grid-template-columns: 320px 1fr 380px;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            max-width: 1600px;
+            width: 100%;
+            margin: 0 auto;
+            flex: 1;
+        }
+
+        /* Map View Page Layout */
+        #map-view-page {
+            display: none;
+            grid-template-columns: 320px 1fr;
+            gap: 1.5rem;
+            padding: 1.5rem;
+            max-width: 1600px;
+            width: 100%;
+            margin: 0 auto;
+            flex: 1;
+            min-height: 600px;
+        }
+
+        /* Pothole Alerts Panel */
+        .alerts-panel {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 500px;
+        }
+
+        .alerts-container {
+            padding: 1rem;
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            background: rgba(10, 15, 26, 0.6);
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+        }
+
+        .no-alerts-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+            text-align: center;
+            gap: 0.5rem;
+            padding: 2rem 1rem;
+        }
+
+        .no-alerts-placeholder i {
+            color: var(--accent-secondary);
+            stroke-width: 1.5px;
+        }
+
+        .alert-card {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: slide-in-log 0.25s ease-out;
+        }
+
+        .alert-card:hover {
+            transform: translateY(-1px);
+        }
+
+        .alert-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .alert-id {
+            font-family: var(--font-mono);
+            color: var(--text-muted);
+        }
+
+        .alert-severity-badge {
+            text-transform: uppercase;
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .alert-medium {
+            border-left: 4px solid var(--status-warn);
+        }
+
+        .alert-medium:hover {
+            border-color: var(--status-warn);
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.1);
+        }
+
+        .alert-medium .alert-severity-badge {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--status-warn);
+        }
+
+        .alert-dangerous {
+            border-left: 4px solid var(--status-danger);
+            animation: border-danger-glow 1.5s infinite alternate;
+        }
+
+        .alert-dangerous:hover {
+            border-color: var(--status-danger);
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+        }
+
+        .alert-dangerous .alert-severity-badge {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--status-danger);
+        }
+
+        @keyframes border-danger-glow {
+            0% {
+                box-shadow: 0 0 5px rgba(239, 68, 68, 0.05);
+            }
+            100% {
+                box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
+            }
+        }
+
+        .alert-card-body {
+            font-size: 0.8rem;
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+        }
+
+        .alert-action-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--accent-primary);
+            padding: 0.35rem 0.7rem;
+            border-radius: 6px;
+            font-family: var(--font-ui);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            width: fit-content;
+            transition: all 0.2s ease;
+        }
+
+        .alert-action-btn:hover {
+            background: rgba(0, 240, 255, 0.1);
+            border-color: var(--accent-primary);
+            color: white;
+        }
+
+        .pothole-list-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .registry-item {
+            border: 1px solid var(--card-border);
+            transition: all 0.2s ease;
+        }
+
+        .registry-item:hover {
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.05);
+            background: rgba(15, 23, 42, 0.6) !important;
+        }
+
+        @media (max-width: 1200px) {
+            #dashboard-view-page {
+                grid-template-columns: 1fr 1fr;
+            }
+            .sidebar-right {
+                grid-column: span 2;
+            }
+        }
+
+        @media (max-width: 800px) {
+            #dashboard-view-page {
+                grid-template-columns: 1fr;
+            }
+            .sidebar-right {
+                grid-column: span 1;
+            }
+            #map-view-page {
+                grid-template-columns: 1fr;
+            }
+            .map-sidebar {
+                height: 250px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Section -->
+    <header>
+        <div class="header-left">
+            <div class="logo-container">
+                <i data-lucide="activity"></i>
+            </div>
+            <div class="title-area">
+                <h1>AI Smart Pothole Detection and Monitoring System</h1>
+                <p>Real-time pothole detection using ESP32, ESP32-CAM, GPS, MPU6050, Ultrasonic Sensor and IoT Dashboard</p>
+            </div>
+        </div>
+        <div class="header-right">
+            <div id="connection-state" class="status-badge disconnected">
+                <i data-lucide="wifi-off"></i> Disconnected
+            </div>
+            <div class="clock-container">
+                <i data-lucide="clock" style="width:18px; height:18px;"></i>
+                <span id="live-clock">00:00:00 AM</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div class="nav-container">
+        <div class="nav-tabs">
+            <button id="tab-btn-dashboard" class="nav-tab active" onclick="switchTab('dashboard')">
+                <i data-lucide="layout-dashboard" style="width: 18px; height: 18px;"></i> Telemetry Dashboard
+            </button>
+            <button id="tab-btn-map" class="nav-tab" onclick="switchTab('map-view')">
+                <i data-lucide="map" style="width: 18px; height: 18px;"></i> Spatial Route Map
+            </button>
+        </div>
+    </div>
+
+    <!-- Telemetry Dashboard View Page -->
+    <main id="dashboard-view-page" class="view-content">
+        
+        <!-- Sidebar Left: Config & System Health -->
+        <section class="sidebar-left">
+            
+            <!-- Connection Panel -->
+            <div class="glass-card">
+                <div class="panel-title">
+                    <i data-lucide="settings"></i> IoT Connection Setup
+                </div>
+                <div class="config-body">
+                    <div class="form-group">
+                        <label for="connection-type">Protocol</label>
+                        <div class="input-wrapper">
+                            <i data-lucide="network"></i>
+                            <select id="connection-type" onchange="toggleConfigInputs()">
+                                <option value="ws">WebSocket client</option>
+                                <option value="http">HTTP JSON Polling</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label id="endpoint-label" for="esp32-uri">ESP32 WebSocket URL</label>
+                        <div class="input-wrapper">
+                            <i data-lucide="link-2"></i>
+                            <input type="text" id="esp32-uri" value="ws://192.168.1.100/ws" placeholder="ws://192.168.1.100/ws">
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="polling-interval-group" style="display:none;">
+                        <label for="polling-interval">Polling Interval (ms)</label>
+                        <div class="input-wrapper">
+                            <i data-lucide="timer"></i>
+                            <input type="number" id="polling-interval" value="2000" min="500">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="esp32-cam-url">ESP32-CAM Image URL</label>
+                        <div class="input-wrapper">
+                            <i data-lucide="video"></i>
+                            <input type="text" id="esp32-cam-url" value="http://192.168.1.101/capture" placeholder="http://192.168.1.101/capture">
+                        </div>
+                    </div>
+
+                    <button id="connect-btn" class="connect-btn" onclick="toggleConnection()">
+                        <i data-lucide="play" id="connect-btn-icon"></i>
+                        <span id="connect-btn-text">Connect Stream</span>
+                    </button>
+
+                    <!-- UI Demo Mode for Verification -->
+                    <div class="demo-toggle-container">
+                        <span style="color: var(--text-muted); font-size: 0.8rem; font-weight:500;">Enable Local Demo Mode</span>
+                        <label class="switch">
+                            <input type="checkbox" id="demo-mode-checkbox" onchange="toggleDemoMode(this)">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Connection Status Details -->
+            <div class="glass-card">
+                <div class="panel-title">
+                    <i data-lucide="hard-drive"></i> System Status Indicators
+                </div>
+                <div class="connection-status-panel">
+                    <div class="status-item">
+                        <div class="status-item-left">
+                            <i data-lucide="cpu" style="width:16px; height:16px;"></i> ESP32 Controller
+                        </div>
+                        <div id="ind-esp32" class="status-indicator"></div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-item-left">
+                            <i data-lucide="camera" style="width:16px; height:16px;"></i> ESP32-CAM Module
+                        </div>
+                        <div id="ind-cam" class="status-indicator"></div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-item-left">
+                            <i data-lucide="wifi" style="width:16px; height:16px;"></i> Local WiFi Connection
+                        </div>
+                        <div id="ind-wifi" class="status-indicator"></div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-item-left">
+                            <i data-lucide="map-pin" style="width:16px; height:16px;"></i> GPS Satellite Lock
+                        </div>
+                        <div id="ind-gps" class="status-indicator"></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Main Middle Section: Live Sensor Data & Simulated Camera Viewport -->
+        <section class="main-content">
+            
+            <!-- Sensor Data Grid -->
+            <div class="metrics-grid">
+                
+                <!-- Card: Road Status -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>Road Evaluation</span>
+                        <i data-lucide="shield-alert"></i>
+                    </div>
+                    <div class="metric-value-container" style="width:100%; margin-top:0.8rem;">
+                        <div id="roadStatus" class="road-status-badge status-smooth">Smooth</div>
+                    </div>
+                </div>
+
+                <!-- Card: Ultrasonic Distance -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>Ultrasonic Range</span>
+                        <i data-lucide="arrow-down-up"></i>
+                    </div>
+                    <div class="metric-value-container">
+                        <span id="distance" class="metric-value">--.-</span>
+                        <span class="metric-unit">cm</span>
+                    </div>
+                    <div class="bar-container">
+                        <div id="distance-bar" class="bar-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Card: Vibration (MPU6050) -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>Vibration Intensity</span>
+                        <i data-lucide="zap"></i>
+                    </div>
+                    <div class="metric-value-container">
+                        <span id="vibration" class="metric-value">----</span>
+                        <span class="metric-unit">m/s²</span>
+                    </div>
+                    <div class="bar-container">
+                        <div id="vibration-bar" class="bar-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Card: Vibration Delta -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>Vibration Change (Δ)</span>
+                        <i data-lucide="trending-up"></i>
+                    </div>
+                    <div class="metric-value-container">
+                        <span id="vibrationChange" class="metric-value">---</span>
+                        <span class="metric-unit">m/s²</span>
+                    </div>
+                    <div class="bar-container">
+                        <div id="vibrationChange-bar" class="bar-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Card: IR Status -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>IR Proximity Sensor</span>
+                        <i data-lucide="eye"></i>
+                    </div>
+                    <div class="metric-value-container">
+                        <span id="irSensor" class="metric-value">---</span>
+                    </div>
+                </div>
+
+                <!-- Card: GPS Longitude & Latitude (Simulated Data) -->
+                <div class="glass-card metric-card" style="grid-column: span 2;">
+                    <div class="metric-card-header">
+                        <span>GPS Coordinates (Simulated)</span>
+                        <i data-lucide="navigation"></i>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:auto;">
+                        <div style="display:flex; flex-direction:column; gap:0.2rem;">
+                            <div style="font-size:0.8rem; color:var(--text-muted); font-family:var(--font-mono);">
+                                LAT: <span id="latitude" style="color:var(--text-main); font-weight:700;">--.------</span>
+                            </div>
+                            <div style="font-size:0.8rem; color:var(--text-muted); font-family:var(--font-mono);">
+                                LNG: <span id="longitude" style="color:var(--text-main); font-weight:700;">--.------</span>
+                            </div>
+                        </div>
+                        <button class="gps-link-btn" onclick="focusMapOnVehicle()">
+                            <i data-lucide="locate" style="width:14px; height:14px;"></i> Locate
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Card: Timestamp -->
+                <div class="glass-card metric-card">
+                    <div class="metric-card-header">
+                        <span>Last Received Sync</span>
+                        <i data-lucide="history"></i>
+                    </div>
+                    <div class="metric-value-container" style="font-size: 0.95rem; font-family: var(--font-mono); margin-top: auto;">
+                        <span id="timestamp">--:--:-- --</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Camera Viewer Panel (Always Simulated) -->
+            <div class="glass-card camera-panel">
+                <div class="panel-title">
+                    <i data-lucide="aperture"></i> Captured Pothole Image (Simulated Camera)
+                </div>
+                <div class="camera-viewport-container">
+                    <div id="image-wrapper" class="image-wrapper">
+                        <div class="scanline"></div>
+                        <div id="camera-placeholder" class="camera-placeholder">
+                            <i data-lucide="camera" style="width:36px; height:36px;"></i>
+                            <span style="font-size: 0.85rem; font-weight:500;">Waiting for pothole event image simulation...</span>
+                        </div>
+                        <img id="pothole-image-view" class="pothole-img" alt="Pothole capture">
+                        
+                        <!-- Success Message Overlay -->
+                        <div id="camera-success-overlay" class="camera-success-overlay">
+                            <i data-lucide="check-circle" style="width: 48px; height: 48px; color: var(--status-ok);"></i>
+                            <span style="font-size: 0.95rem; font-weight: 600; color: var(--status-ok);">Image Stored Successfully</span>
+                        </div>
+                    </div>
+                    <button id="trigger-capture-btn" class="trigger-capture-btn" onclick="manualCameraTrigger()" disabled>
+                        <i data-lucide="camera-off" id="btn-camera-icon"></i>
+                        <span>Manual Capture Trigger (Mock)</span>
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Sidebar Right: Vibration Alert System -->
+        <section class="sidebar-right">
+            
+            <!-- Real-Time Pothole Alerts Panel -->
+            <div class="glass-card alerts-panel">
+                <div class="panel-title" style="border-bottom: 1px solid rgba(239, 68, 68, 0.15);">
+                    <i data-lucide="bell" style="color: var(--status-danger);"></i> Real-Time Pothole Alerts
+                </div>
+                <div id="alerts-container" class="alerts-container">
+                    <div class="no-alerts-placeholder">
+                        <i data-lucide="bell-off" style="width: 32px; height: 32px; margin-bottom: 0.5rem;"></i>
+                        <span style="font-size: 0.85rem;">No pothole vibration alerts recorded.</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Map View Page (Separate View Container) -->
+    <main id="map-view-page" class="view-content">
+        <!-- Map Sidebar: Pothole Registry List -->
+        <section class="map-sidebar glass-card">
+            <div class="panel-title">
+                <i data-lucide="list"></i> Pothole Registry
+            </div>
+            <div id="pothole-list-container" class="pothole-list-container" style="flex: 1; overflow-y: auto; padding: 1.2rem; display: flex; flex-direction: column; gap: 0.8rem; max-height: calc(100vh - 220px);">
+                <div class="no-alerts-placeholder" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); text-align: center; gap: 0.5rem; padding: 1rem;">
+                    <i data-lucide="info" style="width: 24px; height: 24px; color: var(--accent-secondary);"></i>
+                    <span style="font-size: 0.85rem;">No potholes logged. Map location in Tamil Nadu.</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Map Panel -->
+        <section class="map-panel glass-card" style="display: flex; flex-direction: column; height: 100%; min-height: 500px;">
+            <div class="panel-title" style="display: flex; justify-content: space-between; align-items: center;">
+                <span><i data-lucide="map"></i> Interactive Road Profile Map</span>
+                <span style="font-size: 0.75rem; color: var(--accent-primary); background: rgba(0, 240, 255, 0.05); padding: 0.2rem 0.5rem; border-radius: 4px; border: 1px solid rgba(0, 240, 255, 0.15);">
+                    Tamil Nadu, India
+                </span>
+            </div>
+            <div id="map-container" style="flex: 1; position: relative;">
+                <div id="map" style="width: 100%; height: 100%; min-height: 450px;"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer details -->
+    <footer>
+        <p>&copy; 2026 AI Road Monitoring Project. Dashboard Connected via <span>WebSockets/HTTP client</span>.</p>
+    </footer>
+
+    <!-- Core Interactive JavaScript Logic -->
+    <script>
+        // State variables initialized as placeholders
+        let distance = null;
+        let vibration = null;
+        let vibrationChange = null;
+        let roadStatus = 'Smooth';
+        let latitude = 13.0402;  // Chennai, Tamil Nadu default starting coordinate
+        let longitude = 80.2762;
+        let potholeImage = '';
+        let logs = [];
+
+        // Connection Variables
+        let ws = null;
+        let pollingIntervalTimer = null;
+        let isConnected = false;
+        let demoModeTimer = null;
+        let demoModeActive = false;
+
+        // Leaflet Map Initialization
+        let map = null;
+        let vehicleMarker = null;
+        let potholeMarkers = [];
+
+        // Dynamic Pothole Registry and Alert Systems
+        let potholeAlertsList = [];
+        let alertIdCounter = 1;
+        let gpsSimulationInterval = null;
+        let currentPathIndex = 0;
+
+        // Predefined Tamil Nadu Simulation Route (Chennai Coast / Marina Beach)
+        const TAMIL_NADU_PATH = [
+            { lat: 13.0402, lng: 80.2762, road: "Santhome High Road" },
+            { lat: 13.0415, lng: 80.2765, road: "Light House Station Road" },
+            { lat: 13.0428, lng: 80.2768, road: "Marina Beach Road" },
+            { lat: 13.0441, lng: 80.2771, road: "All India Radio Junction" },
+            { lat: 13.0454, lng: 80.2774, road: "Marina Beach Promenade" },
+            { lat: 13.0467, lng: 80.2777, road: "Vivekananda House Area" },
+            { lat: 13.0480, lng: 80.2780, road: "Dr. Besant Road Crossing" },
+            { lat: 13.0493, lng: 80.2783, road: "Kamarajar Salai" },
+            { lat: 13.0506, lng: 80.2786, road: "Presidency College Road" },
+            { lat: 13.0519, lng: 80.2789, road: "PWD Office Junction" },
+            { lat: 13.0532, lng: 80.2792, road: "Marina Footpath Trail" },
+            { lat: 13.0558, lng: 80.2798, road: "Cooum River Bridge" },
+            { lat: 13.0571, lng: 80.2801, road: "Napier Bridge" },
+            { lat: 13.0584, lng: 80.2804, road: "War Memorial Junction" },
+            { lat: 13.0597, lng: 80.2807, road: "Rajaji Salai" }
+        ];
+
+        // Lucide Icon Renderer
+        lucide.createIcons();
+
+        // Switch View Pages (SPA Tabs)
+        function switchTab(tabId) {
+            document.getElementById('dashboard-view-page').style.display = 'none';
+            document.getElementById('map-view-page').style.display = 'none';
+            
+            document.getElementById('tab-btn-dashboard').classList.remove('active');
+            document.getElementById('tab-btn-map').classList.remove('active');
+            
+            if (tabId === 'dashboard') {
+                document.getElementById('dashboard-view-page').style.display = 'grid';
+                document.getElementById('tab-btn-dashboard').classList.add('active');
+            } else if (tabId === 'map-view') {
+                document.getElementById('map-view-page').style.display = 'grid';
+                document.getElementById('tab-btn-map').classList.add('active');
+                
+                // Let Leaflet know map size needs invalidation to prevent sizing glitches
+                if (map) {
+                    setTimeout(() => {
+                        map.invalidateSize();
+                    }, 150);
+                }
+            }
+        }
+
+        // Start Live UI Clock
+        function startClock() {
+            const clockElement = document.getElementById('live-clock');
+            setInterval(() => {
+                const now = new Date();
+                let hours = now.getHours();
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                const ampm = hours >= 12 ? 'PM' : 'AM';
+                hours = hours % 12;
+                hours = hours ? hours : 12; // 0 should be 12
+                const hoursStr = String(hours).padStart(2, '0');
+                clockElement.innerHTML = `<i data-lucide="clock" style="width:16px; height:16px; display:inline; vertical-align:middle; margin-right:4px;"></i> ${hoursStr}:${minutes}:${seconds} ${ampm}`;
+                lucide.createIcons();
+            }, 1000);
+        }
+        startClock();
+
+        // Initialize Leaflet Map
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([latitude, longitude], 15);
+
+            // Dark map tiles
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19
+            }).addTo(map);
+
+            // Custom Vehicle Marker Icon
+            const vehicleIcon = L.divIcon({
+                className: 'vehicle-marker-icon',
+                html: `<div style="width:18px; height:18px; background:var(--accent-primary); border: 2px solid white; border-radius:50%; box-shadow:0 0 10px var(--accent-primary); position:relative;">
+                        <div style="position:absolute; width:100%; height:100%; border-radius:50%; background:var(--accent-primary); opacity:0.6; animation:pulse-indicator 2s infinite;"></div>
+                       </div>`,
+                iconSize: [18, 18],
+                iconAnchor: [9, 9]
+            });
+
+            vehicleMarker = L.marker([latitude, longitude], { icon: vehicleIcon }).addTo(map);
+            vehicleMarker.bindPopup("<b>ESP32 Probe Vehicle</b><br>Scanning road profile in Tamil Nadu...");
+        }
+
+        // Run map setup when page loads
+        window.addEventListener('DOMContentLoaded', () => {
+            initMap();
+            logActivity('IoT Dashboard Initialized. Ready for device connection.', 'info');
+        });
+
+        // Log formatter utility (console output only to keep dashboard lightweight)
+        function logActivity(message, type = 'info') {
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+
+        // Toggle UI inputs depending on protocol selected
+        function toggleConfigInputs() {
+            const proto = document.getElementById('connection-type').value;
+            const endpointLabel = document.getElementById('endpoint-label');
+            const esp32Uri = document.getElementById('esp32-uri');
+            const pollGroup = document.getElementById('polling-interval-group');
+
+            if (proto === 'ws') {
+                endpointLabel.textContent = 'ESP32 WebSocket URL';
+                esp32Uri.value = 'ws://192.168.1.100/ws';
+                pollGroup.style.display = 'none';
+            } else {
+                endpointLabel.textContent = 'ESP32 JSON Poll URL';
+                esp32Uri.value = 'http://192.168.1.100/status';
+                pollGroup.style.display = 'flex';
+            }
+        }
+
+        // Connection Handler Trigger
+        function toggleConnection() {
+            if (isConnected) {
+                disconnectDevice();
+            } else {
+                connectDevice();
+            }
+        }
+
+        // Connect to ESP32 Endpoint
+        function connectDevice() {
+            const proto = document.getElementById('connection-type').value;
+            const uri = document.getElementById('esp32-uri').value;
+
+            if (demoModeActive) {
+                document.getElementById('demo-mode-checkbox').checked = false;
+                toggleDemoMode({ checked: false });
+            }
+
+            if (proto === 'ws') {
+                connectWS(uri);
+            } else {
+                connectHTTP(uri);
+            }
+        }
+
+        // Disconnect
+        function disconnectDevice() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+            if (pollingIntervalTimer) {
+                clearInterval(pollingIntervalTimer);
+                pollingIntervalTimer = null;
+            }
+
+            isConnected = false;
+            updateConnectionUIState(false);
+            stopGPSSimulator();
+            
+            updateSystemStatus('esp32', false);
+            updateSystemStatus('cam', false);
+            updateSystemStatus('wifi', false);
+
+            logActivity('Connection closed manually by host.', 'warning');
+        }
+
+        // WebSocket Connector
+        function connectWS(uri) {
+            logActivity(`Opening WebSocket pipe to: ${uri}`, 'info');
+            updateConnectionStatusBadge('connecting');
+            
+            try {
+                ws = new WebSocket(uri);
+
+                ws.onopen = () => {
+                    isConnected = true;
+                    updateConnectionUIState(true);
+                    updateSystemStatus('esp32', true);
+                    updateSystemStatus('cam', true); // Camera module simulated
+                    updateSystemStatus('wifi', true);
+                    logActivity('WebSocket handshake succeeded! Listening for data packet logs.', 'success');
+                    startGPSSimulator();
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        handleIncomingPayload(data);
+                    } catch (e) {
+                        logActivity(`Failed parsing message packet: ${e.message}`, 'error');
+                    }
+                };
+
+                ws.onclose = (event) => {
+                    logActivity(`WebSocket socket disconnected (Code: ${event.code})`, 'warning');
+                    disconnectDevice();
+                };
+
+                ws.onerror = (error) => {
+                    logActivity('WebSocket pipe encountered network exception.', 'error');
+                    disconnectDevice();
+                };
+
+            } catch (e) {
+                logActivity(`Socket initiation failed: ${e.message}`, 'error');
+                disconnectDevice();
+            }
+        }
+
+        // HTTP Polling Connector
+        function connectHTTP(url) {
+            const interval = parseInt(document.getElementById('polling-interval').value) || 2000;
+            logActivity(`Starting HTTP status polling. Target: ${url} every ${interval}ms`, 'info');
+            
+            isConnected = true;
+            updateConnectionUIState(true);
+            updateConnectionStatusBadge('connected');
+            updateSystemStatus('esp32', true);
+            updateSystemStatus('cam', true); // Camera module simulated
+            updateSystemStatus('wifi', true);
+            startGPSSimulator();
+
+            const fetchPoll = () => {
+                fetch(url)
+                    .then(response => {
+                        if (!response.ok) throw new Error(`HTTP status: ${response.status}`);
+                        return response.json();
+                    })
+                    .then(data => {
+                        updateSystemStatus('esp32', true);
+                        handleIncomingPayload(data);
+                    })
+                    .catch(error => {
+                        logActivity(`HTTP Poll request failed: ${error.message}`, 'error');
+                        updateSystemStatus('esp32', false);
+                    });
+            };
+
+            fetchPoll();
+            pollingIntervalTimer = setInterval(fetchPoll, interval);
+        }
+
+        // UI State Updator
+        function updateConnectionUIState(active) {
+            const btn = document.getElementById('connect-btn');
+            const btnText = document.getElementById('connect-btn-text');
+            const btnIcon = document.getElementById('connect-btn-icon');
+            const triggerBtn = document.getElementById('trigger-capture-btn');
+            const triggerIcon = document.getElementById('btn-camera-icon');
+
+            if (active) {
+                btn.classList.add('connected');
+                btnText.textContent = 'Disconnect';
+                btnIcon.setAttribute('data-lucide', 'square');
+                triggerBtn.removeAttribute('disabled');
+                triggerIcon.setAttribute('data-lucide', 'camera');
+                updateConnectionStatusBadge('connected');
+            } else {
+                btn.classList.remove('connected');
+                btnText.textContent = 'Connect Stream';
+                btnIcon.setAttribute('data-lucide', 'play');
+                triggerBtn.setAttribute('disabled', 'true');
+                triggerIcon.setAttribute('data-lucide', 'camera-off');
+                updateConnectionStatusBadge('disconnected');
+            }
+            lucide.createIcons();
+        }
+
+        // Badge Status Updater
+        function updateConnectionStatusBadge(state) {
+            const badge = document.getElementById('connection-state');
+            if (state === 'connected') {
+                badge.className = 'status-badge connected';
+                badge.innerHTML = '<i data-lucide="wifi"></i> Live';
+            } else if (state === 'connecting') {
+                badge.className = 'status-badge connecting';
+                badge.innerHTML = '<i data-lucide="refresh-cw" class="spinning"></i> Syncing...';
+            } else {
+                badge.className = 'status-badge disconnected';
+                badge.innerHTML = '<i data-lucide="wifi-off"></i> Disconnected';
+            }
+            lucide.createIcons();
+        }
+
+        // Indicators Updater
+        function updateSystemStatus(id, active) {
+            const ind = document.getElementById(`ind-${id}`);
+            if (ind) {
+                if (active) {
+                    ind.classList.add('active');
+                } else {
+                    ind.classList.remove('active');
+                }
+            }
+        }
+
+        // GPS Simulator Timer
+        function startGPSSimulator() {
+            if (gpsSimulationInterval) return;
+            
+            updateSystemStatus('gps', true);
+            logActivity('Simulated GPS telemetry engine started.', 'info');
+            
+            gpsSimulationInterval = setInterval(() => {
+                if (!isConnected && !demoModeActive) {
+                    stopGPSSimulator();
+                    return;
+                }
+                
+                // If demo mode is active, the demo loop updates coordinates directly to sync with anomalies.
+                if (!demoModeActive) {
+                    currentPathIndex = (currentPathIndex + 1) % TAMIL_NADU_PATH.length;
+                    const point = TAMIL_NADU_PATH[currentPathIndex];
+                    
+                    latitude = point.lat;
+                    longitude = point.lng;
+                    
+                    document.getElementById('latitude').textContent = latitude.toFixed(6);
+                    document.getElementById('longitude').textContent = longitude.toFixed(6);
+                    
+                    if (vehicleMarker) {
+                        vehicleMarker.setLatLng([latitude, longitude]);
+                    }
+                    
+                    if (currentPathIndex % 4 === 0) {
+                        logActivity(`GPS Telemetry Update (Simulated): Near ${point.road}`, 'info');
+                    }
+                }
+            }, 3000);
+        }
+
+        function stopGPSSimulator() {
+            if (gpsSimulationInterval) {
+                clearInterval(gpsSimulationInterval);
+                gpsSimulationInterval = null;
+                logActivity('Simulated GPS telemetry engine stopped.', 'warning');
+            }
+            updateSystemStatus('gps', false);
+        }
+
+        // Handle incoming JSON data
+        function handleIncomingPayload(data) {
+            // Map values from hardware (vibration, ultrasonic distance, IR, roadStatus, etc.)
+            if (data.distance !== undefined) {
+                distance = parseFloat(data.distance);
+                document.getElementById('distance').textContent = distance.toFixed(1);
+                const pct = Math.max(0, Math.min(100, (distance / 100) * 100));
+                document.getElementById('distance-bar').style.width = `${pct}%`;
+            }
+            
+            if (data.vibration !== undefined) {
+                vibration = parseInt(data.vibration);
+                document.getElementById('vibration').textContent = vibration;
+                const vibPct = Math.max(0, Math.min(100, (vibration / 1000) * 100));
+                document.getElementById('vibration-bar').style.width = `${vibPct}%`;
+            }
+
+            if (data.vibrationChange !== undefined) {
+                vibrationChange = parseInt(data.vibrationChange);
+                document.getElementById('vibrationChange').textContent = vibrationChange;
+                const changePct = Math.max(0, Math.min(100, (vibrationChange / 500) * 100));
+                document.getElementById('vibrationChange-bar').style.width = `${changePct}%`;
+            }
+
+            if (data.irStatus !== undefined) {
+                document.getElementById('irSensor').textContent = data.irStatus;
+            }
+
+            // Update road status badge & trigger pothole logging if detected
+            if (data.roadStatus !== undefined) {
+                updateRoadStatusBadge(data.roadStatus);
+            }
+
+            // GPS is fully simulated, ignore hardware coordinates
+            if (demoModeActive && data.latitude !== undefined && data.longitude !== undefined) {
+                latitude = parseFloat(data.latitude);
+                longitude = parseFloat(data.longitude);
+                document.getElementById('latitude').textContent = latitude.toFixed(6);
+                document.getElementById('longitude').textContent = longitude.toFixed(6);
+                
+                if (vehicleMarker && map) {
+                    vehicleMarker.setLatLng([latitude, longitude]);
+                }
+            }
+
+            if (data.timestamp !== undefined) {
+                document.getElementById('timestamp').textContent = data.timestamp;
+            } else {
+                const now = new Date();
+                document.getElementById('timestamp').textContent = now.toLocaleTimeString();
+            }
+
+            // Sync connection indicators
+            if (data.esp32Status !== undefined) updateSystemStatus('esp32', data.esp32Status);
+            if (data.wifiStatus !== undefined) updateSystemStatus('wifi', data.wifiStatus);
+
+            // Custom log message passed directly from hardware
+            if (data.logMessage) {
+                logActivity(data.logMessage, data.logType || 'info');
+            }
+        }
+
+        // State variables for pothole debouncing / state latching
+        let lastPotholeTime = 0;
+        let isPotholeLatchActive = false;
+
+        // Road status style update
+        function updateRoadStatusBadge(status) {
+            const badge = document.getElementById('roadStatus');
+            const statusStr = String(status);
+            badge.textContent = statusStr;
+            badge.className = 'road-status-badge';
+
+            if (statusStr.toLowerCase().includes('smooth') || statusStr.toLowerCase().includes('bump')) {
+                isPotholeLatchActive = false;
+            }
+
+            if (statusStr.toLowerCase().includes('smooth')) {
+                badge.classList.add('status-smooth');
+            } else if (statusStr.toLowerCase().includes('bump')) {
+                badge.classList.add('status-bump');
+                logActivity('Road Anomaly: Bump detected in road profile.', 'warning');
+            } else if (statusStr.toLowerCase().includes('pothole')) {
+                badge.classList.add('status-pothole');
+                
+                const now = Date.now();
+                // Trigger alert if we just entered pothole state OR if we've been in it but 8-second cooldown expired
+                if (!isPotholeLatchActive || (now - lastPotholeTime > 8000)) {
+                    isPotholeLatchActive = true;
+                    lastPotholeTime = now;
+                    logActivity('CRITICAL: Pothole detected by sensors! Classifying impact...', 'error');
+                    logPotholeAlert(vibration || 0, vibrationChange || 0, latitude, longitude);
+                }
+            }
+        }
+
+        // Vibration Classification Alert System
+        function logPotholeAlert(vib, vibChg, lat, lng) {
+            const container = document.getElementById('alerts-container');
+            
+            // Remove empty placeholder
+            const placeholder = container.querySelector('.no-alerts-placeholder');
+            if (placeholder) {
+                placeholder.remove();
+            }
+            
+            // Classification thresholds
+            let severity = 'Medium Pothole';
+            let alertClass = 'alert-medium';
+            let iconName = 'alert-circle';
+            
+            if (vibChg >= 500 || vib >= 750) {
+                severity = 'Dangerous Pothole';
+                alertClass = 'alert-dangerous';
+                iconName = 'alert-triangle';
+            }
+            
+            const alertId = `PH-${String(alertIdCounter++).padStart(3, '0')}`;
+            const timeStr = new Date().toLocaleTimeString();
+            
+            // Add alert card to right panel
+            const alertCard = document.createElement('div');
+            alertCard.className = `alert-card ${alertClass}`;
+            alertCard.id = `alert-${alertId}`;
+            alertCard.innerHTML = `
+                <div class="alert-card-header">
+                    <span class="alert-severity-badge">
+                        <i data-lucide="${iconName}" style="width:14px; height:14px; display:inline-block; vertical-align:middle; margin-right:3px;"></i>
+                        ${severity}
+                    </span>
+                    <span class="alert-id">${alertId}</span>
+                </div>
+                <div class="alert-card-body">
+                    <p><strong>Time:</strong> ${timeStr}</p>
+                    <p><strong>Vibration Peak:</strong> ${vib} m/s² (Δ: ${vibChg})</p>
+                    <p><strong>Coordinates:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
+                </div>
+                <div class="alert-card-footer">
+                    <button class="alert-action-btn" onclick="navigateToPothole(${lat}, ${lng}, '${alertId}')">
+                        <i data-lucide="map-pin" style="width:12px; height:12px;"></i> View on Map
+                    </button>
+                </div>
+            `;
+            
+            container.insertBefore(alertCard, container.firstChild);
+            
+            // Add to database array
+            potholeAlertsList.push({
+                id: alertId,
+                time: timeStr,
+                severity: severity,
+                vibration: vib,
+                vibrationChange: vibChg,
+                lat: lat,
+                lng: lng
+            });
+            
+            // Add Marker on map page
+            addPotholeMarker(lat, lng, alertId, severity, timeStr, vib, vibChg);
+            
+            // Sync map sidebar registry
+            updateMapRegistryList();
+            
+            lucide.createIcons();
+            
+            // Trigger camera viewport capture
+            if (demoModeActive) {
+                displayPotholeImage('pothole.png');
+            } else {
+                const camUrl = document.getElementById('esp32-cam-url').value;
+                const bustCamUrl = camUrl + (camUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+                displayPotholeImage(bustCamUrl);
+            }
+        }
+
+        // Render Pothole Captured Image with scanning effect and auto-archive
+        function displayPotholeImage(imgSource) {
+            const viewport = document.getElementById('image-wrapper');
+            const imgElement = document.getElementById('pothole-image-view');
+            const placeholder = document.getElementById('camera-placeholder');
+            const successOverlay = document.getElementById('camera-success-overlay');
+
+            // Reset overlay and states
+            successOverlay.classList.remove('active');
+            placeholder.style.opacity = '1';
+            imgElement.classList.remove('loaded');
+
+            viewport.classList.add('scanning');
+            viewport.classList.add('pothole-detected');
+            logActivity('Simulating ESP32-CAM frame capture sequence... (Camera Simulated)', 'info');
+
+            setTimeout(() => {
+                viewport.classList.remove('scanning');
+                imgElement.src = imgSource;
+                imgElement.classList.add('loaded');
+                placeholder.style.opacity = '0';
+                logActivity('Simulated camera capture successfully loaded.', 'success');
+
+                // After 3 seconds, archive image: make overlay active, hide the image
+                setTimeout(() => {
+                    successOverlay.classList.add('active');
+                    imgElement.classList.remove('loaded');
+                    logActivity('Pothole image archived to storage successfully.', 'success');
+                }, 3000);
+            }, 1200);
+        }
+
+        // Add visual map pin for logged potholes
+        function addPotholeMarker(lat, lng, id, severity, time, vib, vibChg) {
+            if (!map) return;
+
+            const color = severity === 'Dangerous Pothole' ? 'var(--status-danger)' : 'var(--status-warn)';
+            const iconHTML = `<div style="width:24px; height:24px; background:${color}; border: 2px solid white; border-radius:50%; box-shadow:0 0 12px ${color}; display:flex; align-items:center; justify-content:center;">
+                                <i data-lucide="${severity === 'Dangerous Pothole' ? 'alert-triangle' : 'alert-circle'}" style="width:12px; height:12px; color:white;"></i>
+                               </div>`;
+
+            const potholeIcon = L.divIcon({
+                className: 'pothole-marker-icon',
+                html: iconHTML,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            const marker = L.marker([lat, lng], { icon: potholeIcon }).addTo(map);
+            marker.bindPopup(`
+                <div style="font-family:var(--font-ui); color:var(--text-main); min-width: 180px; padding: 0.2rem;">
+                    <b style="color:${color}; font-size:1rem; display:block; margin-bottom: 0.3rem;">${severity} (${id})</b>
+                    <span style="display:block; font-size:0.8rem; color:var(--text-muted); margin-bottom: 0.2rem;">Time: ${time}</span>
+                    <span style="display:block; font-size:0.8rem; color:var(--text-muted); margin-bottom: 0.2rem;">Coordinates: ${lat.toFixed(6)}, ${lng.toFixed(6)}</span>
+                    <span style="display:block; font-size:0.8rem; color:var(--text-muted);">Vibration Peak: ${vib} m/s² (Δ: ${vibChg})</span>
+                </div>
+            `);
+            
+            marker.id = id;
+            potholeMarkers.push(marker);
+            lucide.createIcons();
+        }
+
+        // Sync registry on map page
+        function updateMapRegistryList() {
+            const container = document.getElementById('pothole-list-container');
+            if (!container) return;
+            
+            if (potholeAlertsList.length === 0) {
+                container.innerHTML = `
+                    <div class="no-alerts-placeholder" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); text-align: center; gap: 0.5rem; padding: 1rem;">
+                        <i data-lucide="info" style="width: 24px; height: 24px; color: var(--accent-secondary);"></i>
+                        <span style="font-size: 0.85rem;">No potholes logged. Map location in Tamil Nadu.</span>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+            
+            container.innerHTML = '';
+            
+            potholeAlertsList.forEach(ph => {
+                const badgeColor = ph.severity === 'Dangerous Pothole' ? 'var(--status-danger)' : 'var(--status-warn)';
+                const item = document.createElement('div');
+                item.className = 'registry-item glass-card';
+                item.style.padding = '0.8rem';
+                item.style.borderLeft = `4px solid ${badgeColor}`;
+                item.style.background = 'rgba(15, 23, 42, 0.4)';
+                item.style.borderRadius = '8px';
+                item.style.cursor = 'pointer';
+                item.style.transition = 'all 0.2s ease';
+                
+                item.onclick = () => {
+                    navigateToPothole(ph.lat, ph.lng, ph.id);
+                };
+                
+                item.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                        <span style="font-size:0.8rem; font-weight:700; color:${badgeColor}; text-transform:uppercase;">${ph.severity.split(' ')[0]}</span>
+                        <span style="font-size:0.75rem; font-family:var(--font-mono); color:var(--text-muted);">${ph.id}</span>
+                    </div>
+                    <div style="font-size:0.75rem; color:var(--text-main);">
+                        <strong>Time:</strong> ${ph.time}<br>
+                        <strong>Vib Peak:</strong> ${ph.vibration} m/s²
+                    </div>
+                `;
+                
+                item.onmouseenter = () => {
+                    item.style.borderColor = badgeColor;
+                    item.style.transform = 'translateX(2px)';
+                };
+                item.onmouseleave = () => {
+                    item.style.borderColor = 'var(--card-border)';
+                    item.style.transform = 'none';
+                };
+                
+                container.appendChild(item);
+            });
+            lucide.createIcons();
+        }
+
+        // SPA Navigation to Pothole location on map
+        function navigateToPothole(lat, lng, id) {
+            switchTab('map-view');
+            
+            if (map) {
+                map.setView([lat, lng], 17);
+                
+                const marker = potholeMarkers.find(m => m.id === id);
+                if (marker) {
+                    setTimeout(() => {
+                        marker.openPopup();
+                    }, 350);
+                }
+                logActivity(`Map viewport refocused to pothole ${id} at coordinates: ${lat.toFixed(6)}, ${lng.toFixed(6)}`, 'info');
+            }
+        }
+
+        // Manual Camera Trigger
+        function manualCameraTrigger() {
+            if (demoModeActive) {
+                manualCameraCaptureSim();
+            } else {
+                logActivity('Manual physical capture request sent. Fetching camera frame...', 'info');
+                const camUrl = document.getElementById('esp32-cam-url').value;
+                const bustCamUrl = camUrl + (camUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+                displayPotholeImage(bustCamUrl);
+            }
+        }
+
+        function manualCameraCaptureSim() {
+            logActivity('Manual simulated capture request sent. Fetching local frame...', 'info');
+            displayPotholeImage('pothole.png');
+        }
+
+        // Force center Leaflet map on vehicle coordinates
+        function focusMapOnVehicle() {
+            if (map && vehicleMarker) {
+                switchTab('map-view');
+                setTimeout(() => {
+                    map.setView([latitude, longitude], 16);
+                    vehicleMarker.openPopup();
+                }, 200);
+                logActivity(`Recentering map coordinates on vehicle: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`, 'info');
+            }
+        }
+
+        // ==========================================
+        // LOCAL DEMO MODE (For UI & Layout Verification)
+        // ==========================================
+        function toggleDemoMode(checkbox) {
+            demoModeActive = checkbox.checked;
+            
+            if (demoModeActive) {
+                disconnectDevice(); // Clean physical connections
+                logActivity('--- LOCAL DEMO MODE ENABLED ---', 'success');
+                logActivity('Simulating ESP32 sensor feeds along Tamil Nadu path...', 'info');
+                
+                updateConnectionStatusBadge('connected');
+                updateSystemStatus('esp32', true);
+                updateSystemStatus('cam', true);
+                updateSystemStatus('wifi', true);
+                
+                startGPSSimulator();
+
+                // Simulation loop
+                let demoStep = 0;
+                demoModeTimer = setInterval(() => {
+                    // Update step
+                    demoStep = (demoStep + 1) % TAMIL_NADU_PATH.length;
+                    const coords = TAMIL_NADU_PATH[demoStep];
+                    
+                    // Normal state parameters
+                    let distValue = 75.0 + (Math.random() * 8.0);
+                    let vibValue = 180 + Math.floor(Math.random() * 40);
+                    let vibChg = Math.floor(Math.random() * 15);
+                    let road = 'Smooth';
+                    let ir = 'Clear';
+
+                    // Trigger simulated road events based on position on the Chennai route
+                    if (demoStep === 4) { // Marina Beach Promenade
+                        distValue = 22.4;
+                        vibValue = 480;
+                        vibChg = 320;
+                        road = 'Pothole';
+                        ir = 'Obstacle Detected';
+                    } else if (demoStep === 9) { // PWD Office Junction
+                        distValue = 14.1;
+                        vibValue = 910;
+                        vibChg = 780;
+                        road = 'Pothole';
+                        ir = 'Obstacle Detected';
+                    } else if (demoStep === 13) { // Napier Bridge
+                        vibValue = 350;
+                        vibChg = 160;
+                        road = 'Bump';
+                    }
+
+                    const mockPayload = {
+                        distance: distValue,
+                        vibration: vibValue,
+                        vibrationChange: vibChg,
+                        irStatus: ir,
+                        roadStatus: road,
+                        latitude: coords.lat,
+                        longitude: coords.lng,
+                        timestamp: new Date().toLocaleTimeString()
+                    };
+
+                    if (demoStep === 4 || demoStep === 9) {
+                        mockPayload.logMessage = `Simulating Pothole Alert at ${coords.road}. Uploading simulated frame.`;
+                        mockPayload.logType = 'error';
+                    } else if (demoStep === 13) {
+                        mockPayload.logMessage = `Road Anomaly: Bump detected at ${coords.road}.`;
+                        mockPayload.logType = 'warning';
+                    }
+
+                    handleIncomingPayload(mockPayload);
+                }, 3500);
+
+                // Enable camera trigger button in Demo
+                document.getElementById('trigger-capture-btn').removeAttribute('disabled');
+                document.getElementById('btn-camera-icon').setAttribute('data-lucide', 'camera');
+                lucide.createIcons();
+
+            } else {
+                if (demoModeTimer) {
+                    clearInterval(demoModeTimer);
+                    demoModeTimer = null;
+                }
+                logActivity('--- LOCAL DEMO MODE DISABLED ---', 'warning');
+                disconnectDevice();
+            }
+        }
+    </script>
+</body>
+</html>
